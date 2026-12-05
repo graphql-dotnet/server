@@ -29,6 +29,28 @@ public class WebSocketSameOriginTests
         }));
     }
 
+    private static Task<WebSocket> ConnectAsync(TestServer server, string url, StringValues origin)
+    {
+        var uri = new Uri(url);
+        var client = server.CreateWebSocketClient();
+        client.ConfigureRequest = request =>
+        {
+#if NETCOREAPP2_1 || NET48
+            // TestHost 2.1 leaves Host unset for WebSocket requests.
+            if (!request.Host.HasValue)
+                request.Host = new HostString(uri.Authority);
+
+            // The 2.1 header indexer drops empty values, which must remain distinct from missing headers.
+            if (origin.Count != 0)
+                request.Headers.Add(new KeyValuePair<string, StringValues>("Origin", origin));
+#else
+            if (origin.Count != 0)
+                request.Headers["Origin"] = origin;
+#endif
+        };
+        return client.ConnectAsync(uri, CancellationToken.None);
+    }
+
     [Theory]
     [InlineData(null, true)]
     [InlineData("https://example.com:8443", true)]
@@ -46,18 +68,15 @@ public class WebSocketSameOriginTests
     public async Task ValidatesWebSocketOrigin(string? origin, bool allowed)
     {
         using var server = CreateServer();
-        var client = server.CreateWebSocketClient();
-        if (origin != null)
-            client.ConfigureRequest = request => request.Headers["Origin"] = origin;
 
         if (allowed)
         {
-            using var socket = await client.ConnectAsync(new Uri("https://example.com:8443/graphql"), CancellationToken.None);
+            using var socket = await ConnectAsync(server, "https://example.com:8443/graphql", origin);
         }
         else
         {
             var error = await Should.ThrowAsync<InvalidOperationException>(() =>
-                client.ConnectAsync(new Uri("https://example.com:8443/graphql"), CancellationToken.None));
+                ConnectAsync(server, "https://example.com:8443/graphql", origin));
             error.Message.ShouldBe("Incomplete handshake, status code: 403");
         }
     }
@@ -69,23 +88,20 @@ public class WebSocketSameOriginTests
     public async Task UsesRequestSchemeAndHost(string url, string origin)
     {
         using var server = CreateServer();
-        var client = server.CreateWebSocketClient();
-        client.ConfigureRequest = request => request.Headers["Origin"] = origin;
-        using var socket = await client.ConnectAsync(new Uri(url), CancellationToken.None);
+        using var socket = await ConnectAsync(server, url, origin);
     }
 
     [Fact]
     public async Task RejectsMultipleOrigins()
     {
         using var server = CreateServer();
-        var client = server.CreateWebSocketClient();
-        client.ConfigureRequest = request => request.Headers["Origin"] = new StringValues(new[]
+        var origin = new StringValues(new[]
         {
             "https://example.com:8443", "https://other.example"
         });
 
         var error = await Should.ThrowAsync<InvalidOperationException>(() =>
-            client.ConnectAsync(new Uri("https://example.com:8443/graphql"), CancellationToken.None));
+            ConnectAsync(server, "https://example.com:8443/graphql", origin));
         error.Message.ShouldBe("Incomplete handshake, status code: 403");
     }
 
