@@ -37,7 +37,7 @@ Note that GitHub requires authentication to consume the feed. See more informati
 | GraphQL.Server.Transports.AspNetCore.SystemTextJson |
 | GraphQL.Server.Transports.Subscriptions.Abstractions |
 | GraphQL.Server.Transports.Subscriptions.WebSockets |
-| GraphQL.Server.Transports.WebSocktes |
+| GraphQL.Server.Transports.WebSockets |
 
 ## Description
 
